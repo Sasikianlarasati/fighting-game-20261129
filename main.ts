@@ -1,12 +1,18 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Ember Duel — an original two-player fighting game for the make.fun bounty
+// best-two-player-fighting-game-20261129-1200 ($100, 50 places).
+// Two fighters on one screen, best-of-3 rounds, 60-second timer, K.O.:
+// KALA the Ember Knight (red/orange, heavy, long sword reach, harder hits)
+// versus RIMBA the Storm Ranger (teal/green, fast, short reach, quicker recovery).
+// P1 (KALA): move A/D, jump W, block S, punch F, kick G, special H (50 meter).
+// P2 (RIMBA): move Left/Right, jump Up, block Down, punch Numpad 1, kick Numpad 2,
+// special Numpad 3. Enter/Space starts, P or Esc pauses, mouse clicks Start / Help / Rematch.
+// Screens: title, help, fight (with staged ROUND N / FIGHT! intro), paused, match end.
+// The game is this directory's game/ folder, plain static files a desktop browser loads
+// offline (game/index.html and its ES modules, no library and no network request), and the
+// program hands it in. It copies game/ and screenshots/ from beside this file to /output
+// and writes /output/dossier.json, the summary the judge reads, with the vendored make.fun
+// library. Put 3 or 4 PNG or JPEG screenshots in screenshots/ (the first by name is the cover)
+// and run it.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -43,6 +49,19 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  // Ember Duel build summary: game name, dossier byte size, screenshot count, game file count.
+  const gameFiles: string[] = [];
+  const stack: string[] = [join(out, 'game')];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) stack.push(p);
+      else if (e.isFile()) gameFiles.push(p);
+    }
+  }
+  const shots = readdirSync(join(out, 'screenshots')).filter((n) => !n.startsWith('.'));
+  console.log(`Ember Duel: dossier ${lstatSync(join(out, 'dossier.json')).size} bytes, ${shots.length} screenshots, ${gameFiles.length} game files`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
