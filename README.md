@@ -5,6 +5,8 @@
 
 An original two-player fighting game, built for the [make.fun bounty](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200). Two fighters on one screen, health and meter bars, a 60-second timer, best-of-3 rounds, and a K.O. — all drawn and sounded in code, with no libraries, no images, and no network requests.
 
+Each round opens with a staged intro — "ROUND N", then a big "FIGHT!" with the bell — and inputs stay frozen until FIGHT!, so no round starts on a held key. Heavy hits and specials shake the screen and flash the hurt fighter red. And a fighter behind on health builds meter 50% faster on landed hits (and banks meter when taking hits), so a losing round can still turn around — the HUD tags them COMEBACK.
+
 ## The fighters
 
 - **KALA — Ember Knight** (red/orange): heavy, slow, long sword reach, harder hits.

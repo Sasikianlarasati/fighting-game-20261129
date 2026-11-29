@@ -11,6 +11,29 @@ export const STEP = 1 / 60;
 export const ROUND_TIME = 60;
 export const ROUNDS_TO_WIN = 2;
 
+/**
+ * The round intro is staged, not instant: "ROUND N" shows for the first
+ * INTRO_ROUND_TIME seconds, then a big "FIGHT!" for the rest of INTRO_TIME.
+ * Inputs stay frozen for the whole intro, so no round starts on a held key.
+ */
+export const INTRO_TIME = 1.4;
+export const INTRO_ROUND_TIME = 0.8;
+
+/**
+ * The comeback: a fighter behind on health builds meter faster, so a losing
+ * round can still turn around. Landing a hit while behind pays
+ * COMEBACK_METER_MULT times the normal meter, and taking a hit while behind
+ * by COMEBACK_DEFICIT or more banks COMEBACK_TAKEN_GAIN meter. The HUD tags
+ * a fighter as COMEBACK once the health deficit reaches COMEBACK_DEFICIT.
+ */
+export const COMEBACK_METER_MULT = 1.5;
+export const COMEBACK_DEFICIT = 25;
+export const COMEBACK_TAKEN_GAIN = 3;
+
+/** Screen shake (pixels) per landed move, and the red flash (seconds) on the hurt fighter. */
+export const SHAKE = { punch: 4, kick: 8, special: 14, block: 3 };
+export const FLASH_TIME = { hit: 0.18, special: 0.28 };
+
 /** How much meter a special costs, and how much meter hits build. */
 export const METER_MAX = 100;
 export const SPECIAL_COST = 50;

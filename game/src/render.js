@@ -3,7 +3,7 @@
 // filled with the backdrop colour. Both fighters are drawn in canvas code —
 // no sprites, no images — with a distinct silhouette and palette each, and a
 // pose for every state: idle, walk, jump, block, each attack, hit and KO.
-import { FIELD, FONT, PALETTE } from './config.js';
+import { COMEBACK_DEFICIT, FIELD, FLASH_TIME, FONT, INTRO_ROUND_TIME, PALETTE } from './config.js';
 import { ST_ATTACK, ST_BLOCK, ST_BLOCKSTUN, ST_HIT, ST_JUMP, ST_KO, ST_WALK, attackPhase, moveData } from './fighters.js';
 
 export const SCREEN_TITLE = 'title';
@@ -280,6 +280,19 @@ export function createRenderer(canvas) {
       }
     }
     ctx.restore();
+    // Red damage flash on the hurt fighter: a translucent glow over the
+    // body, fading with flashTime. Drawn after the restore so it sits in
+    // world space, upright whatever the pose is.
+    if (f.flashTime > 0) {
+      const max = f.flashTime > FLASH_TIME.hit ? FLASH_TIME.special : FLASH_TIME.hit;
+      ctx.save();
+      ctx.globalAlpha = 0.45 * (f.flashTime / max);
+      ctx.fillStyle = '#ff2a1e';
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y - 78, 48, 82, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   function drawEffects(state, time) {
@@ -367,6 +380,15 @@ export function createRenderer(canvas) {
       }
     }
     text(`ROUND ${state.round}`, 640, 128, 18, PALETTE.muted, 'center', '700 ');
+    // Comeback tag: the fighter trailing by COMEBACK_DEFICIT or more builds
+    // meter faster — say so under their meter bar.
+    for (let i = 0; i < 2; i += 1) {
+      const me = state.fighters[i];
+      const foe = state.fighters[1 - i];
+      if (foe.health - me.health >= COMEBACK_DEFICIT) {
+        text('COMEBACK — +50% METER', i === 0 ? 40 : 1240, 142, 14, PALETTE.meter, i === 0 ? 'left' : 'right', '700 ');
+      }
+    }
   }
 
   function drawPanel(title, lines, prompt, accent) {
@@ -417,7 +439,9 @@ export function createRenderer(canvas) {
       'P2 — RIMBA (teal): ←/→ move, ↑ jump, ↓ block, Numpad 1 punch,',
       'Numpad 2 kick, Numpad 3 special. Mouse: click Start, Help, Rematch.',
       'Block to take chip damage only — then punish. Specials cost 50 meter;',
-      'meter builds when you land hits. First to win 2 rounds takes the match.',
+      'meter builds when you land hits. Behind on health? You build meter',
+      '50% faster — and taking hits banks meter too. First to win 2 rounds',
+      'takes the match.',
       'P / Esc pauses. Enter starts.',
     ], 'Press H or Enter to go back');
   }
@@ -428,6 +452,13 @@ export function createRenderer(canvas) {
     ctx.fillStyle = PALETTE.backdrop;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
+    // Screen shake on heavy hits: a decaying offset from the world's shake
+    // state, driven by elapsed time (not Math.random) so a scene replays
+    // exactly the same frame every time.
+    if (state.shakeTime > 0 && state.shake > 0) {
+      const mag = state.shake * (state.shakeTime / 0.3);
+      ctx.translate(Math.sin(state.elapsed * 91) * mag, Math.cos(state.elapsed * 113) * mag * 0.6);
+    }
     drawStage(time);
     for (const fighter of state.fighters) drawFighter(fighter);
     drawEffects(state, time);
@@ -443,8 +474,19 @@ export function createRenderer(canvas) {
     if (screen === SCREEN_PAUSED) {
       drawPanel('PAUSED', ['The embers wait for you.'], 'Press P to resume');
     } else if (state.phase === 'intro') {
-      text(`ROUND ${state.round}`, 640, 300, 56, PALETTE.text, 'center', '800 ');
-      text('FIGHT!', 640, 380, 40, PALETTE.health, 'center', '800 ');
+      // Staged intro: "ROUND N" first, then a big pulsing "FIGHT!" — the
+      // bell rings on the switch and inputs stay frozen until FIGHT!.
+      if (state.phaseTime < INTRO_ROUND_TIME) {
+        text(`ROUND ${state.round}`, 640, 300, 56, PALETTE.text, 'center', '800 ');
+        text('Get ready…', 640, 360, 24, PALETTE.muted, 'center');
+      } else {
+        const pulse = 1 + Math.sin(state.phaseTime * 18) * 0.06;
+        ctx.save();
+        ctx.translate(640, 330);
+        ctx.scale(pulse, pulse);
+        text('FIGHT!', 0, 0, 84, PALETTE.health, 'center', '800 ');
+        ctx.restore();
+      }
     } else if (state.phase === 'roundEnd' && state.roundWinner !== null) {
       const winner = state.fighters[state.roundWinner];
       const scale = 1 + Math.max(0, 0.4 - state.phaseTime) * 0.8;

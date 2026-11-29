@@ -8,7 +8,7 @@
 // twice and sets window.__shotReady for a screenshot.
 import { STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_BLOCK, EVENT_HIT, EVENT_KO, EVENT_MATCH_END, EVENT_SPECIAL } from './world.js';
+import { createWorld, EVENT_BLOCK, EVENT_FIGHT, EVENT_HIT, EVENT_KO, EVENT_MATCH_END, EVENT_SPECIAL } from './world.js';
 import { ACTION_CONFIRM, ACTION_HELP, ACTION_PAUSE, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { SCREEN_FIGHT, SCREEN_HELP, SCREEN_MATCH_END, SCREEN_PAUSED, SCREEN_TITLE, TITLE_BUTTONS, createRenderer } from './render.js';
@@ -48,7 +48,6 @@ function runGame() {
   let screen = SCREEN_TITLE;
   let accumulator = 0;
   let last = performance.now();
-  let prevPhase = world.state.phase;
 
   function announce(message) {
     status.textContent = message;
@@ -72,7 +71,6 @@ function runGame() {
 
   function startMatch() {
     world.resetMatch();
-    prevPhase = 'intro';
     screen = SCREEN_FIGHT;
     announce('Round 1. KALA versus RIMBA. Fight!');
   }
@@ -118,8 +116,9 @@ function runGame() {
       const winner = world.state.fighters[world.state.winner];
       announce(`${winner.name} wins the match!`);
     }
-    if (prevPhase === 'intro' && world.state.phase === 'fight') audio.bell();
-    prevPhase = world.state.phase;
+    // The bell rings when the intro switches to "FIGHT!", 0.6 s before the
+    // fighters can move — the world fires EVENT_FIGHT exactly once a round.
+    if (events & EVENT_FIGHT) audio.bell();
     if (world.state.phase === 'matchEnd' && screen === SCREEN_FIGHT) {
       screen = SCREEN_MATCH_END;
     }

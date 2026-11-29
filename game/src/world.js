@@ -3,7 +3,7 @@
 // and the KO slow-mo. step() advances one fixed step and returns what
 // happened as bit flags, so the caller can react (sounds, announcements)
 // without the world knowing about screens or sound.
-import { FIELD, ROUNDS_TO_WIN, ROUND_TIME, STEP } from './config.js';
+import { COMEBACK_DEFICIT, COMEBACK_METER_MULT, COMEBACK_TAKEN_GAIN, FIELD, FLASH_TIME, INTRO_ROUND_TIME, INTRO_TIME, ROUNDS_TO_WIN, ROUND_TIME, SHAKE, STEP } from './config.js';
 import {
   ST_ATTACK, ST_BLOCK, ST_BLOCKSTUN, ST_HIT, ST_IDLE, ST_JUMP,
   ST_KO, ST_WALK, addMeter, attackCanHit, createFighter,
@@ -16,11 +16,12 @@ export const EVENT_KO = 4;
 export const EVENT_ROUND_END = 8;
 export const EVENT_MATCH_END = 16;
 export const EVENT_SPECIAL = 32;
+export const EVENT_FIGHT = 64;
 
 const GRAVITY = 2400;
 const HITSTUN = { punch: 0.32, kick: 0.45, special: 0.6 };
 const BLOCKSTUN = 0.28;
-const INTRO_TIME = 1.0;
+const SHAKE_TIME = 0.3;
 const ROUND_END_TIME = 2.4;
 const SLOWMO_TIME = 1.1;
 
@@ -44,6 +45,14 @@ export function createWorld(random) {
     roundWinner: null,
     effects: [],
     elapsed: 0,
+    // Screen shake: `shake` is the peak pixel offset, `shakeTime` how long
+    // of the SHAKE_TIME decay is left. Both are set by applyHit and decay
+    // in step(), so the renderer can derive the offset from state alone.
+    shake: 0,
+    shakeTime: 0,
+    // True once the intro has crossed into its "FIGHT!" stage this round,
+    // so EVENT_FIGHT fires exactly once per round.
+    fightAnnounced: false,
   };
   const prev = [blankInput(), blankInput()];
 
@@ -61,6 +70,9 @@ export function createWorld(random) {
     state.slowmo = 0;
     state.roundWinner = null;
     state.effects.length = 0;
+    state.shake = 0;
+    state.shakeTime = 0;
+    state.fightAnnounced = false;
     state.phase = 'intro';
     state.phaseTime = 0;
     prev[0] = blankInput();
@@ -79,6 +91,9 @@ export function createWorld(random) {
     state.matchWinner = null;
     state.roundWinner = null;
     state.effects.length = 0;
+    state.shake = 0;
+    state.shakeTime = 0;
+    state.fightAnnounced = false;
     state.phase = 'intro';
     state.phaseTime = 0;
   }
@@ -99,17 +114,29 @@ export function createWorld(random) {
     }
   }
 
+  /** Start (or strengthen) a screen shake of `pixels` peak offset. */
+  function addShake(pixels) {
+    const current = state.shakeTime > 0 ? state.shake * (state.shakeTime / SHAKE_TIME) : 0;
+    if (pixels >= current) {
+      state.shake = pixels;
+      state.shakeTime = SHAKE_TIME;
+    }
+  }
+
   function applyHit(attacker, defender, move, name) {
     const blocked = defender.state === ST_BLOCK && defender.onGround
       && Math.sign(defender.facing) === -Math.sign(attacker.facing);
     const midX = (attacker.x + defender.x) / 2;
     const midY = defender.y - defender.height * 0.6;
+    // Comeback check uses the health before this hit lands.
+    const attackerBehind = attacker.health < defender.health;
     if (blocked) {
       defender.health = Math.max(1, defender.health - 1);
       defender.state = ST_BLOCKSTUN;
       defender.stateTime = 0;
       defender.vx = attacker.facing * 60;
       addMeter(defender, 4);
+      addShake(SHAKE.block);
       addEffect('block', midX, midY);
       return EVENT_BLOCK;
     }
@@ -120,7 +147,16 @@ export function createWorld(random) {
     defender.vx = attacker.facing * move.knockback;
     defender.vy = name === 'special' ? -160 : 0;
     if (name === 'special') defender.onGround = false;
-    addMeter(attacker, move.meterGain);
+    // The hurt fighter flashes red for the renderer to draw.
+    defender.flashTime = name === 'special' ? FLASH_TIME.special : FLASH_TIME.hit;
+    addShake(SHAKE[name]);
+    // Comeback: hits landed while behind build meter faster, and taking a
+    // hit while behind by COMEBACK_DEFICIT or more banks meter too — a
+    // losing round can still turn. (Gated on the deficit, so an even fight
+    // pays the normal meter only.)
+    const gain = attackerBehind ? Math.ceil(move.meterGain * COMEBACK_METER_MULT) : move.meterGain;
+    addMeter(attacker, gain);
+    if (attacker.health - defender.health >= COMEBACK_DEFICIT) addMeter(defender, COMEBACK_TAKEN_GAIN);
     addEffect(name === 'special' ? 'special' : 'hit', midX, midY);
     return EVENT_HIT | (name === 'special' ? EVENT_SPECIAL : 0);
   }
@@ -241,14 +277,26 @@ export function createWorld(random) {
     state.elapsed += dt;
     for (const effect of state.effects) effect.life -= dt;
     state.effects = state.effects.filter((effect) => effect.life > 0);
+    if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+    // Damage flash decays here, not in stepFighter, so it also fades during
+    // the round-end slow-mo after a K.O. instead of freezing on the body.
+    for (const fighter of fighters) {
+      if (fighter.flashTime > 0) fighter.flashTime = Math.max(0, fighter.flashTime - dt);
+    }
 
     if (state.phase === 'intro') {
       state.phaseTime += dt;
+      // The staged intro crosses into "FIGHT!" once — the bell rings here,
+      // not when the fight phase starts, and inputs stay frozen until then.
+      if (!state.fightAnnounced && state.phaseTime >= INTRO_ROUND_TIME) {
+        state.fightAnnounced = true;
+        events |= EVENT_FIGHT;
+      }
       if (state.phaseTime >= INTRO_TIME) {
         state.phase = 'fight';
         state.phaseTime = 0;
       }
-      return 0;
+      return events;
     }
     if (state.phase === 'roundEnd') {
       state.phaseTime += dt;

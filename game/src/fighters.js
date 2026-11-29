@@ -56,6 +56,9 @@ export function createFighter(kind, x, facing) {
     onGround: true,
     animTime: 0,
     koTime: 0,
+    // Seconds of red damage flash left; the world sets it on a hit, the
+    // renderer draws it, step() decays it. 0 means no flash.
+    flashTime: 0,
   };
 }
 
